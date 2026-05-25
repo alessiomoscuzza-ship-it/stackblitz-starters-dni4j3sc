@@ -1,0 +1,857 @@
+import React, { useState, useEffect } from 'react';
+import { siteSurveyService, SiteSurvey } from '../services/siteSurveyService';
+import { customersService } from '../services/customersService';
+
+interface SiteSurveyEditorProps {
+  customerId: string;
+  onClose: () => void;
+  onSave?: () => void;
+}
+
+const SiteSurveyEditor: React.FC<SiteSurveyEditorProps> = ({
+  customerId,
+  onClose,
+  onSave,
+}) => {
+  const [survey, setSurvey] = useState<Partial<SiteSurvey> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [expandedSection, setExpandedSection] = useState<string | null>('section1');
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [Issues, setBlockingIssues] = useState<string[]>([]);
+
+  useEffect(() => {
+    loadData();
+  }, [customerId]);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const customer = await customersService.getById(customerId);
+      if (customer) {
+        setCustomerName(customer.name);
+      }
+
+      let existingSurvey = await siteSurveyService.getByCustomerId(customerId);
+      if (!existingSurvey) {
+        existingSurvey = await siteSurveyService.create(customerId);
+      }
+      setSurvey(existingSurvey);
+    } catch (error) {
+      console.error('Error loading survey:', error);
+      alert('Errore nel caricamento del sopralluogo');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!survey || !survey.id) return;
+
+    try {
+      setSaving(true);
+
+      await siteSurveyService.update(survey.id, {
+        ...survey,
+        status: 'draft',
+      });
+
+      if (onSave) onSave();
+      onClose();
+    } catch (error) {
+      console.error('Error saving survey:', error);
+      alert('Errore nel salvataggio del sopralluogo');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateField = (field: keyof SiteSurvey, value: any) => {
+    setSurvey((prev) => prev ? { ...prev, [field]: value } : null);
+  };
+
+  const toggleSection = (section: string) => {
+    setExpandedSection(expandedSection === section ? null : section);
+  };
+
+  if (loading) {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white p-8 rounded-lg">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-blue mx-auto"></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!survey) return null;
+
+  const Section: React.FC<{ title: string; id: string; children: React.ReactNode }> = ({
+    title,
+    id,
+    children,
+  }) => (
+    <div className="border border-gray-200 rounded-lg mb-3">
+      <button
+        onClick={() => toggleSection(id)}
+        className="w-full px-4 py-3 flex items-center justify-between bg-gray-50 hover:bg-gray-100 transition-colors rounded-t-lg"
+      >
+        <span className="font-semibold text-gray-800">{title}</span>
+        <span className="text-gray-600">
+          {expandedSection === id ? '▼' : '▶'}
+        </span>
+      </button>
+      {expandedSection === id && (
+        <div className="p-4 space-y-4">{children}</div>
+      )}
+    </div>
+  );
+
+  const InputField: React.FC<{
+    label: string;
+    value: any;
+    onChange: (value: any) => void;
+    type?: 'text' | 'number' | 'date' | 'datetime-local' | 'textarea';
+    ?: boolean;
+    ?: boolean;
+    unit?: string;
+  }> = ({ label, value, onChange, type = 'text', , , unit }) => (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        {type === 'textarea' ? (
+          <textarea
+            value={value || ''}
+            onChange={(e) => onChange(e.target.value)}
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue"
+            rows={3}
+          />
+        ) : (
+          <input
+            type={type}
+            value={value || ''}
+            onChange={(e) => {
+              if (type === 'number') {
+                const val = e.target.value;
+                onChange(val === '' ? null : parseFloat(val));
+              } else {
+                onChange(e.target.value);
+              }
+            }}
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue"
+          />
+        )}
+        {unit && <span className="text-sm text-gray-600">{unit}</span>}
+      </div>
+    </div>
+  );
+
+  const SelectField: React.FC<{
+    label: string;
+    value: any;
+    onChange: (value: any) => void;
+    options: { value: string; label: string }[];
+    ?: boolean;
+  }> = ({ label, value, onChange, options,  }) => (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">
+        {label}
+      </label>
+      <select
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue"
+      >
+        <option value="">Seleziona...</option>
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const CheckboxField: React.FC<{
+    label: string;
+    value: boolean;
+    onChange: (value: boolean) => void;
+    ?: boolean;
+  }> = ({ label, value, onChange,  }) => (
+    <div className="flex items-center gap-2">
+      <input
+        type="checkbox"
+        checked={value || false}
+        onChange={(e) => onChange(e.target.checked)}
+        className="w-4 h-4 text-brand-blue border-gray-300 rounded focus:ring-2 focus:ring-brand-blue"
+      />
+      <label className="text-sm text-gray-700">
+        {label}
+      </label>
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-auto">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="px-6 py-4 border-b border-gray-200">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800">Checklist Sopralluogo FV</h2>
+              <p className="text-sm text-gray-600 mt-1">Cliente: {customerName}</p>
+              {survey.status && (
+                <span
+                  className={`inline-block mt-2 px-3 py-1 text-xs font-semibold rounded ${
+                    survey.status === 'completed'
+                      ? 'bg-green-100 text-green-800'
+                      : survey.status === 'blocked'
+                      ? 'bg-red-100 text-red-800'
+                      : 'bg-yellow-100 text-yellow-800'
+                  }`}
+                >
+                  {survey.status === 'completed'
+                    ? 'Completato'
+                    : survey.status === 'blocked'
+                    ? 'Bloccato'
+                    : 'Bozza'}
+                </span>
+              )}
+            </div>
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-600 transition-colors"
+            >
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-4">
+
+          <Section title="1. Metadati pratica" id="section1">
+            <InputField
+              label="Data/ora sopralluogo"
+              value={survey.survey_date ? new Date(survey.survey_date).toISOString().slice(0, 16) : ''}
+              onChange={(value) => updateField('survey_date', value)}
+              type="datetime-local"
+              
+            />
+            <InputField
+              label="Nome tecnico"
+              value={survey.technician_name}
+              onChange={(value) => updateField('technician_name', value)}
+              
+            />
+            <InputField
+              label="Nome cliente"
+              value={survey.client_name}
+              onChange={(value) => updateField('client_name', value)}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <InputField
+                label="GPS Latitudine"
+                value={survey.gps_latitude}
+                onChange={(value) => updateField('gps_latitude', value)}
+                type="number"
+                
+              />
+              <InputField
+                label="GPS Longitudine"
+                value={survey.gps_longitude}
+                onChange={(value) => updateField('gps_longitude', value)}
+                type="number"
+                
+              />
+            </div>
+            <InputField
+              label="Indirizzo sito"
+              value={survey.site_address}
+              onChange={(value) => updateField('site_address', value)}
+              
+            />
+            <div className="text-sm text-gray-500 italic">
+              Foto panoramica: da implementare upload
+            </div>
+          </Section>
+
+          <Section title="2. Accessi & logistica" id="section2">
+            <SelectField
+              label="Accesso mezzi/furgone"
+              value={survey.vehicle_access}
+              onChange={(value) => updateField('vehicle_access', value)}
+              options={[
+                { value: 'OK', label: 'OK' },
+                { value: 'Critico', label: 'Critico' },
+              ]}
+            />
+            {survey.vehicle_access === 'Critico' && (
+              <CheckboxField
+                label="Accesso mezzi critico (blocca)"
+                value={survey.vehicle_access_critical}
+                onChange={(value) => updateField('vehicle_access_critical', value)}
+                
+              />
+            )}
+            <InputField
+              label="Spazi stoccaggio materiali"
+              value={survey.storage_space_sqm}
+              onChange={(value) => updateField('storage_space_sqm', value)}
+              type="number"
+              unit="m²"
+            />
+            <CheckboxField
+              label="Necessità ponteggio/piattaforma"
+              value={survey.scaffolding_needed}
+              onChange={(value) => updateField('scaffolding_needed', value)}
+            />
+            {survey.scaffolding_needed && (
+              <>
+                <InputField
+                  label="Tipo ponteggio"
+                  value={survey.scaffolding_type}
+                  onChange={(value) => updateField('scaffolding_type', value)}
+                />
+                <InputField
+                  label="Altezze"
+                  value={survey.scaffolding_heights}
+                  onChange={(value) => updateField('scaffolding_heights', value)}
+                />
+              </>
+            )}
+            <InputField
+              label="Distanza quadro ↔ tetto/terra"
+              value={survey.distance_panel_to_ground}
+              onChange={(value) => updateField('distance_panel_to_ground', value)}
+              type="number"
+              unit="m"
+              
+            />
+            <InputField
+              label="Percorso cavidotti"
+              value={survey.cable_route}
+              onChange={(value) => updateField('cable_route', value)}
+              type="textarea"
+            />
+            <InputField
+              label="Ostacoli"
+              value={survey.cable_obstacles}
+              onChange={(value) => updateField('cable_obstacles', value)}
+              type="textarea"
+            />
+          </Section>
+
+          <Section title="3. Copertura/struttura (se tetto)" id="section3">
+            <SelectField
+              label="Tipo copertura"
+              value={survey.roof_type}
+              onChange={(value) => updateField('roof_type', value)}
+              options={[
+                { value: 'coppi', label: 'Coppi' },
+                { value: 'tegole', label: 'Tegole' },
+                { value: 'lamiera', label: 'Lamiera' },
+                { value: 'guaina+cls', label: 'Guaina + Calcestruzzo' },
+              ]}
+              
+            />
+            <InputField
+              label="Pendenza"
+              value={survey.roof_slope}
+              onChange={(value) => updateField('roof_slope', value)}
+              type="number"
+              unit="°"
+              
+            />
+            <SelectField
+              label="Stato manto"
+              value={survey.roof_condition}
+              onChange={(value) => updateField('roof_condition', value)}
+              options={[
+                { value: 'OK', label: 'OK' },
+                { value: 'Degrado', label: 'Degrado' },
+              ]}
+            />
+            <CheckboxField
+              label="Stato manto OK"
+              value={survey.roof_condition_ok}
+              onChange={(value) => updateField('roof_condition_ok', value)}
+              
+            />
+            <CheckboxField
+              label="Travi/orditura visibile"
+              value={survey.beams_visible || false}
+              onChange={(value) => updateField('beams_visible', value)}
+            />
+            {survey.beams_visible && (
+              <InputField
+                label="Interassi stimati"
+                value={survey.beam_spacing}
+                onChange={(value) => updateField('beam_spacing', value)}
+              />
+            )}
+            <CheckboxField
+              label="Portanza documentata"
+              value={survey.load_capacity_documented || false}
+              onChange={(value) => updateField('load_capacity_documented', value)}
+              
+            />
+            {!survey.load_capacity_documented && (
+              <CheckboxField
+                label="Portanza critica (tetto fragile, blocca)"
+                value={survey.load_capacity_critical}
+                onChange={(value) => updateField('load_capacity_critical', value)}
+                
+              />
+            )}
+            <CheckboxField
+              label="Impermeabilizzazione recente"
+              value={survey.waterproofing_recent || false}
+              onChange={(value) => updateField('waterproofing_recent', value)}
+            />
+            {survey.waterproofing_recent && (
+              <InputField
+                label="Anno impermeabilizzazione"
+                value={survey.waterproofing_year}
+                onChange={(value) => updateField('waterproofing_year', value)}
+                type="number"
+              />
+            )}
+            <CheckboxField
+              label="Linea vita/punti ancoraggio presenti"
+              value={survey.lifeline_present || false}
+              onChange={(value) => updateField('lifeline_present', value)}
+            />
+          </Section>
+
+          <Section title="4. Tetto piano / suolo" id="section4">
+            <SelectField
+              label="Tipo supporto"
+              value={survey.flat_roof_type}
+              onChange={(value) => updateField('flat_roof_type', value)}
+              options={[
+                { value: 'guaina', label: 'Guaina' },
+                { value: 'calcestruzzo', label: 'Calcestruzzo' },
+                { value: 'ghiaia_ballast', label: 'Ghiaia/Ballast' },
+              ]}
+            />
+            <InputField
+              label="Portata utile"
+              value={survey.flat_roof_load_capacity}
+              onChange={(value) => updateField('flat_roof_load_capacity', value)}
+              type="number"
+              unit="kg/m²"
+            />
+            <CheckboxField
+              label="Portata documentata"
+              value={survey.flat_roof_load_documented || false}
+              onChange={(value) => updateField('flat_roof_load_documented', value)}
+              
+            />
+            {!survey.flat_roof_load_documented && (
+              <CheckboxField
+                label="Portata critica (zavorra necessaria, blocca)"
+                value={survey.flat_roof_critical}
+                onChange={(value) => updateField('flat_roof_critical', value)}
+                
+              />
+            )}
+            <InputField
+              label="Altezza parapetti/bordo"
+              value={survey.parapet_height}
+              onChange={(value) => updateField('parapet_height', value)}
+              type="number"
+              unit="cm"
+            />
+            <CheckboxField
+              label="Drenaggi liberi OK"
+              value={survey.drainage_ok}
+              onChange={(value) => updateField('drainage_ok', value)}
+            />
+          </Section>
+
+          <Section title="5. Layout & moduli" id="section5">
+            <InputField
+              label="Area utile libera"
+              value={survey.usable_area_sqm}
+              onChange={(value) => updateField('usable_area_sqm', value)}
+              type="number"
+              unit="m²"
+              
+            />
+            <InputField
+              label="Orientamento (azimut)"
+              value={survey.azimuth}
+              onChange={(value) => updateField('azimuth', value)}
+              type="number"
+              unit="°"
+              
+            />
+            <InputField
+              label="Omogeneità falde"
+              value={survey.roof_uniformity}
+              onChange={(value) => updateField('roof_uniformity', value)}
+            />
+            <InputField
+              label="Ostacoli (camini, antenne, ecc.)"
+              value={survey.obstacles}
+              onChange={(value) => updateField('obstacles', value)}
+              type="textarea"
+            />
+            <InputField
+              label="Distanze ostacoli"
+              value={survey.obstacles_distances}
+              onChange={(value) => updateField('obstacles_distances', value)}
+              type="textarea"
+            />
+            <InputField
+              label="Configurazione preliminare"
+              value={survey.preliminary_config}
+              onChange={(value) => updateField('preliminary_config', value)}
+              type="textarea"
+            />
+          </Section>
+
+          <Section title="6. Ombreggiamenti" id="section6">
+            <InputField
+              label="Ostacoli N/E/S/O (altezza, distanza)"
+              value={survey.shading_obstacles}
+              onChange={(value) => updateField('shading_obstacles', value)}
+              type="textarea"
+              
+            />
+            <div className="text-sm text-gray-500 italic">
+              Foto 360° sul piano moduli: da implementare upload
+            </div>
+            <InputField
+              label="Misure con app/clinometro"
+              value={survey.shading_measurements}
+              onChange={(value) => updateField('shading_measurements', value)}
+              type="textarea"
+            />
+            <CheckboxField
+              label="Necessità ottimizzatori"
+              value={survey.optimizers_needed}
+              onChange={(value) => updateField('optimizers_needed', value)}
+            />
+            {survey.optimizers_needed && (
+              <InputField
+                label="Motivazione ottimizzatori"
+                value={survey.optimizers_reason}
+                onChange={(value) => updateField('optimizers_reason', value)}
+                type="textarea"
+              />
+            )}
+          </Section>
+
+          <Section title="7. Inverter & quadri" id="section7">
+            <InputField
+              label="Posizione proposta inverter"
+              value={survey.inverter_position}
+              onChange={(value) => updateField('inverter_position', value)}
+              type="textarea"
+            />
+            <CheckboxField
+              label="Posizione inverter adatta"
+              value={survey.inverter_position_suitable}
+              onChange={(value) => updateField('inverter_position_suitable', value)}
+              
+            />
+            {!survey.inverter_position_suitable && (
+              <CheckboxField
+                label="Posizione inadatta (blocca)"
+                value={survey.inverter_position_critical}
+                onChange={(value) => updateField('inverter_position_critical', value)}
+                
+              />
+            )}
+            <CheckboxField
+              label="Spazio in quadro per SPD/DI"
+              value={survey.panel_space_for_spd}
+              onChange={(value) => updateField('panel_space_for_spd', value)}
+              
+            />
+            {!survey.panel_space_for_spd && (
+              <CheckboxField
+                label="Spazio insufficiente (blocca)"
+                value={survey.panel_space_critical}
+                onChange={(value) => updateField('panel_space_critical', value)}
+                
+              />
+            )}
+            <InputField
+              label="Sezione cavi stimata (DC/AC)"
+              value={survey.cable_sections}
+              onChange={(value) => updateField('cable_sections', value)}
+            />
+            <InputField
+              label="Lunghezze cavi"
+              value={survey.cable_lengths}
+              onChange={(value) => updateField('cable_lengths', value)}
+            />
+            <CheckboxField
+              label="Messa a terra presente"
+              value={survey.grounding_present || false}
+              onChange={(value) => updateField('grounding_present', value)}
+            />
+            {survey.grounding_present && (
+              <>
+                <InputField
+                  label="Valore resistenza di terra"
+                  value={survey.grounding_value}
+                  onChange={(value) => updateField('grounding_value', value)}
+                  type="number"
+                  unit="Ω"
+                />
+                <CheckboxField
+                  label="Valore documentato"
+                  value={survey.grounding_documented || false}
+                  onChange={(value) => updateField('grounding_documented', value)}
+                />
+              </>
+            )}
+          </Section>
+
+          <Section title="8. Contatore & allaccio" id="section8">
+            <SelectField
+              label="Tipo fornitura"
+              value={survey.supply_type}
+              onChange={(value) => updateField('supply_type', value)}
+              options={[
+                { value: 'Monofase', label: 'Monofase' },
+                { value: 'Trifase', label: 'Trifase' },
+              ]}
+              
+            />
+            <InputField
+              label="Potenza disponibile"
+              value={survey.available_power_kw}
+              onChange={(value) => updateField('available_power_kw', value)}
+              type="number"
+              unit="kW"
+              
+            />
+            <CheckboxField
+              label="Spazio per misuratore/TA disponibile"
+              value={survey.meter_space_available}
+              onChange={(value) => updateField('meter_space_available', value)}
+            />
+            <CheckboxField
+              label="Locale contatore accessibile"
+              value={survey.meter_room_accessible}
+              onChange={(value) => updateField('meter_room_accessible', value)}
+              
+            />
+            {!survey.meter_room_accessible && (
+              <CheckboxField
+                label="Locale non accessibile (blocca)"
+                value={survey.meter_room_critical}
+                onChange={(value) => updateField('meter_room_critical', value)}
+                
+              />
+            )}
+          </Section>
+
+          <Section title="9. Impianto di terra & SPD" id="section9">
+            <CheckboxField
+              label="Nodo equipotenziale presente"
+              value={survey.equipotential_node_present || false}
+              onChange={(value) => updateField('equipotential_node_present', value)}
+              
+            />
+            {!survey.equipotential_node_present && (
+              <CheckboxField
+                label="Assenza nodo equipotenziale (blocca)"
+                value={survey.equipotential_critical}
+                onChange={(value) => updateField('equipotential_critical', value)}
+                
+              />
+            )}
+            <InputField
+              label="Resistenza di terra"
+              value={survey.earth_resistance}
+              onChange={(value) => updateField('earth_resistance', value)}
+              type="number"
+              unit="Ω"
+            />
+            <CheckboxField
+              label="Resistenza documentata"
+              value={survey.earth_resistance_documented || false}
+              onChange={(value) => updateField('earth_resistance_documented', value)}
+            />
+            <CheckboxField
+              label="SPD AC/DC richiesti"
+              value={survey.spd_}
+              onChange={(value) => updateField('spd_', value)}
+              
+            />
+            {survey.spd_ && (
+              <InputField
+                label="Classe SPD"
+                value={survey.spd_class}
+                onChange={(value) => updateField('spd_class', value)}
+                
+              />
+            )}
+          </Section>
+
+          <Section title="10. Storage & altri carichi" id="section10">
+            <CheckboxField
+              label="Spazio per batterie adatto"
+              value={survey.battery_space_suitable}
+              onChange={(value) => updateField('battery_space_suitable', value)}
+              
+            />
+            {!survey.battery_space_suitable && (
+              <CheckboxField
+                label="Spazio inadatto (blocca)"
+                value={survey.battery_space_critical}
+                onChange={(value) => updateField('battery_space_critical', value)}
+                
+              />
+            )}
+            <InputField
+              label="Carichi speciali (PC, boiler, EV, pompe)"
+              value={survey.special_loads}
+              onChange={(value) => updateField('special_loads', value)}
+              type="textarea"
+            />
+            <InputField
+              label="Potenze carichi speciali"
+              value={survey.special_loads_power}
+              onChange={(value) => updateField('special_loads_power', value)}
+            />
+            <InputField
+              label="Connettività dati per monitoraggio"
+              value={survey.data_connectivity}
+              onChange={(value) => updateField('data_connectivity', value)}
+            />
+          </Section>
+
+          <Section title="11. Documenti raccolti" id="section11">
+            <CheckboxField
+              label="Bolletta recente acquisita"
+              value={survey.bill_acquired}
+              onChange={(value) => updateField('bill_acquired', value)}
+              
+            />
+            <CheckboxField
+              label="Catasto/planimetrie"
+              value={survey.cadastral_docs}
+              onChange={(value) => updateField('cadastral_docs', value)}
+            />
+            <CheckboxField
+              label="Consensi accesso/privacy firmati"
+              value={survey.access_consent}
+              onChange={(value) => updateField('access_consent', value)}
+              
+            />
+            <InputField
+              label="Vincoli (paesaggistico/condominio)"
+              value={survey.constraints}
+              onChange={(value) => updateField('constraints', value)}
+              type="textarea"
+            />
+            {survey.constraints && (
+              <CheckboxField
+                label="Vincolo senza iter (blocca)"
+                value={survey.constraints_critical}
+                onChange={(value) => updateField('constraints_critical', value)}
+                
+              />
+            )}
+          </Section>
+
+          <Section title="12. Sicurezza cantiere" id="section12">
+            <InputField
+              label="Rischi particolari (linee aeree, amianto, tetto fragile)"
+              value={survey.particular_risks}
+              onChange={(value) => updateField('particular_risks', value)}
+              type="textarea"
+            />
+            {survey.particular_risks && (
+              <CheckboxField
+                label="Rischi non gestiti (amianto, ecc., blocca)"
+                value={survey.risks_critical}
+                onChange={(value) => updateField('risks_critical', value)}
+                
+              />
+            )}
+            <InputField
+              label="DPI necessari"
+              value={survey._ppe}
+              onChange={(value) => updateField('_ppe', value)}
+              type="textarea"
+              
+            />
+            <InputField
+              label="Piano posa/ancoraggi"
+              value={survey.installation_plan}
+              onChange={(value) => updateField('installation_plan', value)}
+              type="textarea"
+            />
+          </Section>
+
+          <Section title="13. Note commerciali" id="section13">
+            <InputField
+              label="Preferenze estetiche"
+              value={survey.aesthetic_preferences}
+              onChange={(value) => updateField('aesthetic_preferences', value)}
+              type="textarea"
+            />
+            <InputField
+              label="Colori/canaline/tubi richiesti"
+              value={survey.color_preferences}
+              onChange={(value) => updateField('color_preferences', value)}
+            />
+            <InputField
+              label="Data indicativa lavori"
+              value={survey.work_date}
+              onChange={(value) => updateField('work_date', value)}
+            />
+            <InputField
+              label="Fasce orarie accesso"
+              value={survey.access_timeframes}
+              onChange={(value) => updateField('access_timeframes', value)}
+            />
+          </Section>
+
+          <Section title="Note generali" id="section14">
+            <InputField
+              label="Note generali"
+              value={survey.general_notes}
+              onChange={(value) => updateField('general_notes', value)}
+              type="textarea"
+            />
+          </Section>
+        </div>
+
+        <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-end space-x-3">
+          <button
+            onClick={onClose}
+            className="px-6 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Annulla
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="px-6 py-2 bg-brand-blue text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+          >
+            {saving ? 'Salvataggio...' : 'Salva'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default SiteSurveyEditor;

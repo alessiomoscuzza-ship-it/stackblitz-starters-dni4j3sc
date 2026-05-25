@@ -1,0 +1,12 @@
+province,latitude,longitude,tilt,azimuth,specificProduction
+Agrigento,37.31,13.58,0,0,1650
+Agrigento,37.31,13.58,10,0,1780
+Agrigento,37.31,13.58,20,0,1840
+Agrigento,37.31,13.58,30,0,1870
+Agrigento,37.31,13.58,35,0,1870
+Agrigento,37.31,13.58,40,0,1850
+Agrigento,37.31,13.58,50,0,1790
+Agrigento,37.31,13.58,90,0,1200
+Agrigento,37.31,13.58,35,-90,1580
+Agrigento,37.31,13.58,35,90,1580
+Agrigento,37.31,13.58,35,180,1350
