@@ -157,6 +157,20 @@ export interface CERFinance {
   wacc: number;
   lifetime_years: number;
   co2_factor_kg_per_kwh: number;
+  opex_eur_y1?: number;
+  pnrr_grant_eur?: number;
+  energy_price_growth_pct?: number;
+  opex_inflation_pct?: number;
+  pv_degradation_pct?: number;
+  residual_value_pct?: number;
+  inverter_replacement_year?: number;
+  inverter_replacement_cost?: number;
+  pz_revenue_assignment?: 'producer' | 'investors' | 'members';
+  energy_retail_price_eur_per_kwh?: number;
+  kpi_npv_eur?: number;
+  kpi_irr_pct?: number;
+  kpi_payback_years?: number;
+  kpi_computed_at?: string;
 }
 
 export interface UnitHourlyData {
@@ -227,6 +241,9 @@ export interface CERKPIs {
   payback_years?: number;
   irr_pct?: number;
   npv_eur?: number;
+  total_member_benefit_net_eur?: number;
+  total_investor_npv_eur?: number;
+  weighted_irr_pct?: number;
 }
 
 export interface MemberCategory {
