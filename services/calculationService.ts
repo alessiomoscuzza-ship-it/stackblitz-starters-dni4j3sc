@@ -8,7 +8,7 @@ import { calculateEnergyTaxation } from './taxationService';
  * @param cashFlows An array of cash flows, with the initial investment as the first, negative value.
  * @returns The IRR as a percentage, or null if it cannot be found.
  */
-function calculateIRR(cashFlows: number[]): number | null {
+export function calculateIRR(cashFlows: number[]): number | null {
     const maxIterations = 100;
     const tolerance = 1e-6;
 

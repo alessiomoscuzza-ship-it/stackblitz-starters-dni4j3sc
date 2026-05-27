@@ -2,31 +2,30 @@ import type { ScenarioInput, TaxationResult } from '../types';
 
 const AGRIVOLTAICO_THRESHOLD_KWH = 260000;
 
-export function calculateEnergyTaxation(
-  inputs: ScenarioInput,
-  produzioneAnnuaKWh: number,
-  prezzoVenditaKWh: number
-): TaxationResult {
-  if (inputs.projectType !== 'cessione') {
-    return {
-      regimeFiscale: 'N/A',
-      baseImponibile: 0,
-      aliquota: 0,
-      imposteAnnue: 0,
-      note: 'Tassazione non applicabile per Ritiro Dedicato',
-    };
-  }
+export interface TaxRegimeInput {
+  utileNetto: number;
+  ricavi: number;
+  produzioneAnnuaKWh: number;
+  prezzoVenditaKWh: number;
+  potenzaNominale: number;
+  taxationClientType: 'persona_fisica' | 'persona_giuridica' | 'impresa_agricola';
+  isAgrivoltaico: boolean;
+  isGroundMountedPost2026: boolean;
+  irpefBracket: number;
+}
 
-  const taxationClientType = inputs.taxationClientType || 'persona_fisica';
-  const isAgrivoltaico = inputs.isAgrivoltaico || false;
-  const isGroundMountedPost2026 = inputs.isGroundMountedPost2026 || false;
-  const potenzaNominale = inputs.pvSize;
-
-  const ricaviVendita = produzioneAnnuaKWh * prezzoVenditaKWh;
-
-  // Stima costi operativi (OPEX) per calcolare utile netto
-  const costiOperativi = inputs.plantCapex * (inputs.opexPercentage / 100);
-  const utileNetto = Math.max(0, ricaviVendita - costiOperativi);
+export function applyTaxRegime(input: TaxRegimeInput): TaxationResult {
+  const {
+    utileNetto,
+    ricavi: ricaviVendita,
+    produzioneAnnuaKWh,
+    prezzoVenditaKWh,
+    potenzaNominale,
+    taxationClientType,
+    isAgrivoltaico,
+    isGroundMountedPost2026,
+    irpefBracket,
+  } = input;
 
   if (taxationClientType === 'impresa_agricola' && isAgrivoltaico && !isGroundMountedPost2026) {
     if (produzioneAnnuaKWh <= AGRIVOLTAICO_THRESHOLD_KWH) {
@@ -40,11 +39,10 @@ export function calculateEnergyTaxation(
         note: `Produzione entro soglia di ${AGRIVOLTAICO_THRESHOLD_KWH.toLocaleString()} kWh/anno. Reddito classificato come agrario, non soggetto a tassazione separata (0% tasse).`,
       };
     } else {
-      // Oltre soglia: forfettario 25% del ricavo eccedente diventa imponibile
       const quotaEccedente = produzioneAnnuaKWh - AGRIVOLTAICO_THRESHOLD_KWH;
       const ricaviEccedenti = quotaEccedente * prezzoVenditaKWh;
-      const redditoImponibile = ricaviEccedenti * 0.25; // 25% del ricavo è imponibile
-      const aliquotaIRPEF = inputs.irpefBracket || 35;
+      const redditoImponibile = ricaviEccedenti * 0.25;
+      const aliquotaIRPEF = irpefBracket;
       const imposte = redditoImponibile * (aliquotaIRPEF / 100);
 
       return {
@@ -61,7 +59,6 @@ export function calculateEnergyTaxation(
 
   if (isGroundMountedPost2026) {
     if (taxationClientType === 'persona_giuridica') {
-      // IRES 24% + IRAP 3.9% sull'utile
       const ires = utileNetto * 0.24;
       const irap = utileNetto * 0.039;
       const imposte = ires + irap;
@@ -75,8 +72,7 @@ export function calculateEnergyTaxation(
         note: `Impianto a terra post-2026: tassazione ordinaria. Utile netto: ${utileNetto.toFixed(0)} €. IRES (24%): ${ires.toFixed(0)} € + IRAP (3,9%): ${irap.toFixed(0)} €. Tassazione effettiva sull'utile: ~28%.`,
       };
     } else {
-      // Persona fisica: IRPEF sull'utile
-      const aliquotaIRPEF = inputs.irpefBracket || 35;
+      const aliquotaIRPEF = irpefBracket;
       const imposte = utileNetto * (aliquotaIRPEF / 100);
 
       return {
@@ -90,7 +86,6 @@ export function calculateEnergyTaxation(
   }
 
   if (taxationClientType === 'persona_giuridica') {
-    // IRES 24% + IRAP 3.9% sull'utile
     const ires = utileNetto * 0.24;
     const irap = utileNetto * 0.039;
     const imposte = ires + irap;
@@ -112,11 +107,7 @@ export function calculateEnergyTaxation(
   }
 
   if (taxationClientType === 'persona_fisica') {
-    // Per Cessione Diretta: vendita integrale = attività d'impresa
-    // Tassazione IRPEF sull'utile netto (più addizionali ~3-5%)
-    const irpefBracket = inputs.irpefBracket || 35;
     const imposte = utileNetto * (irpefBracket / 100);
-    const tassazioneEffettiva = utileNetto > 0 ? ((imposte / utileNetto) * 100).toFixed(1) : '0';
 
     const note = `⚠️ La cessione diretta comporta la vendita integrale dell'energia prodotta. Per una persona fisica, ciò è considerato attività d'impresa a tutti gli effetti, con:
 • Obbligo di apertura Partita IVA
@@ -136,9 +127,8 @@ export function calculateEnergyTaxation(
   }
 
   if (taxationClientType === 'impresa_agricola') {
-    // Forfettario 25% del ricavo diventa imponibile, tassato con IRPEF
     const redditoImponibile = ricaviVendita * 0.25;
-    const aliquotaIRPEF = inputs.irpefBracket || 35;
+    const aliquotaIRPEF = irpefBracket;
     const imposte = redditoImponibile * (aliquotaIRPEF / 100);
     const tassazioneEffettiva = ((imposte / ricaviVendita) * 100).toFixed(1);
 
@@ -160,6 +150,38 @@ export function calculateEnergyTaxation(
   };
 }
 
+export function calculateEnergyTaxation(
+  inputs: ScenarioInput,
+  produzioneAnnuaKWh: number,
+  prezzoVenditaKWh: number
+): TaxationResult {
+  if (inputs.projectType !== 'cessione') {
+    return {
+      regimeFiscale: 'N/A',
+      baseImponibile: 0,
+      aliquota: 0,
+      imposteAnnue: 0,
+      note: 'Tassazione non applicabile per Ritiro Dedicato',
+    };
+  }
+
+  const ricaviVendita = produzioneAnnuaKWh * prezzoVenditaKWh;
+  const costiOperativi = inputs.plantCapex * (inputs.opexPercentage / 100);
+  const utileNetto = Math.max(0, ricaviVendita - costiOperativi);
+
+  return applyTaxRegime({
+    utileNetto,
+    ricavi: ricaviVendita,
+    produzioneAnnuaKWh,
+    prezzoVenditaKWh,
+    potenzaNominale: inputs.pvSize,
+    taxationClientType: inputs.taxationClientType || 'persona_fisica',
+    isAgrivoltaico: inputs.isAgrivoltaico || false,
+    isGroundMountedPost2026: inputs.isGroundMountedPost2026 || false,
+    irpefBracket: inputs.irpefBracket || 35,
+  });
+}
+
 export function getTaxationWarnings(inputs: ScenarioInput): string[] {
   const warnings: string[] = [];
 
@@ -167,7 +189,6 @@ export function getTaxationWarnings(inputs: ScenarioInput): string[] {
     return warnings;
   }
 
-  // Persona Fisica in Cessione Diretta = sempre P.IVA obbligatoria
   if (inputs.taxationClientType === 'persona_fisica') {
     warnings.push('⚠️ Cessione Diretta + Persona Fisica: P.IVA obbligatoria per attività d\'impresa');
   }
