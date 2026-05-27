@@ -348,6 +348,28 @@ export async function saveFinance(finance: CERFinance): Promise<void> {
   if (error) throw error;
 }
 
+export interface CERFinancialKPIPatch {
+  project_id: string;
+  kpi_npv_eur: number;
+  kpi_irr_pct: number | null;
+  kpi_payback_years: number | null;
+  kpi_computed_at: string;
+}
+
+export async function saveFinancialKPIs(patch: CERFinancialKPIPatch): Promise<void> {
+  const { error } = await supabase
+    .from('cer_finance')
+    .update({
+      kpi_npv_eur: patch.kpi_npv_eur,
+      kpi_irr_pct: patch.kpi_irr_pct,
+      kpi_payback_years: patch.kpi_payback_years,
+      kpi_computed_at: patch.kpi_computed_at,
+    })
+    .eq('project_id', patch.project_id);
+
+  if (error) throw error;
+}
+
 export async function getFinance(projectId: string): Promise<CERFinance | null> {
   const { data, error } = await supabase
     .from('cer_finance')

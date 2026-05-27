@@ -19,6 +19,7 @@ import {
   saveIncentiveSettings,
   saveAllocationRule,
   saveFinance,
+  saveFinancialKPIs,
   saveHourlyResults,
   saveMemberResults,
   saveCounters,
@@ -28,9 +29,11 @@ import {
   getMeterProfiles,
   getIncentiveSettings,
   getAllocationRule,
-  getFinance
+  getFinance,
+  getUnitInvestors,
 } from '../services/cerService';
 import { calculateServiceStartYear, CERCalculationEngine } from '../services/engine';
+import { CERFinancialModel } from '../services/financialModel';
 
 interface WizardData {
   project?: Partial<CERProject>;
@@ -403,6 +406,43 @@ export function CERWizard({ onNavigateToDashboard, onNavigateToHome, editProject
       await saveMemberResults(results.member_results);
       await saveCounters(results.counters);
 
+      if (wizardData.finance) {
+        try {
+          const investorsByUnit = await Promise.all(
+            savedUnits.map(u => getUnitInvestors(u.id))
+          );
+          const allInvestors = investorsByUnit.flat();
+
+          const financialModel = new CERFinancialModel({
+            project,
+            finance: { ...wizardData.finance, project_id: project.id } as any,
+            settings: settingsToSave,
+            yearOneHourly: results.hourly_results,
+            memberYearOne: results.member_results,
+            units: unitsWithProfiles as any,
+            investors: allInvestors,
+            members: savedMembers,
+          });
+          const financials = financialModel.compute();
+          console.log('💰 Financial KPIs:', {
+            NPV: financials.project.npv.toFixed(0),
+            IRR: financials.project.irr?.toFixed(2),
+            payback: financials.project.paybackYears?.toFixed(1),
+            investors: financials.investors.length,
+            members: financials.members.length,
+          });
+          await saveFinancialKPIs({
+            project_id: project.id,
+            kpi_npv_eur: financials.project.npv,
+            kpi_irr_pct: financials.project.irr,
+            kpi_payback_years: financials.project.paybackYears,
+            kpi_computed_at: financials.computedAt,
+          });
+        } catch (finErr) {
+          console.warn('Financial model run failed (non-blocking):', finErr);
+        }
+      }
+
       onNavigateToDashboard(project.id);
     } catch (error) {
       console.error('Errore nella creazione del progetto CER:', error);
@@ -483,6 +523,8 @@ export function CERWizard({ onNavigateToDashboard, onNavigateToHome, editProject
           <CERWizardStep7
             projectData={wizardData.project}
             units={wizardData.units}
+            members={wizardData.members}
+            settings={wizardData.settings}
             finance={wizardData.finance}
             onUpdate={(finance) => updateWizardData({ finance })}
             onFinish={handleFinish}

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { CERFinancialPreview } from './CERFinancialPreview';
+import type { CERMember, CERIncentiveSettings } from '../types';
 
 interface FinanceData {
   capex_total: number;
@@ -14,6 +16,8 @@ interface FinanceData {
 interface Props {
   projectData?: any;
   units?: any[];
+  members?: Partial<CERMember>[];
+  settings?: Partial<CERIncentiveSettings>;
   finance?: Partial<FinanceData>;
   onUpdate: (finance: Partial<FinanceData>) => void;
   onFinish: () => void;
@@ -24,6 +28,8 @@ interface Props {
 export function CERWizardStep7({
   projectData,
   units = [],
+  members = [],
+  settings = {},
   finance,
   onUpdate,
   onFinish,
@@ -291,6 +297,13 @@ export function CERWizardStep7({
             <li>✓ Dashboard risultati e grafici</li>
           </ul>
         </div>
+
+        <CERFinancialPreview
+          units={units}
+          members={members}
+          settings={settings}
+          finance={localFinance}
+        />
       </div>
 
       <div className="form-actions">
