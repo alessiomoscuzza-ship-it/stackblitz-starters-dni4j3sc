@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import '../cer.css';
 import {
   getCERProject,
@@ -25,6 +25,8 @@ import {
 } from '../types';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { CERFinancialKPICards } from '../components/CERFinancialKPICards';
+import { CERSensitivityPanel } from '../components/CERSensitivityPanel';
+import type { CERFinancialInput } from '../services/financialTypes';
 
 interface CERDashboardProps {
   projectId: string;
@@ -283,6 +285,32 @@ export function CERDashboard({ projectId, onNavigateToHome, onNavigateToEdit }: 
           members={members}
           units={units}
           investors={investors}
+        />
+      )}
+
+      {project && finance && settings && hourlyResults.length > 0 && memberResults.length > 0 && (
+        <CERSensitivityPanel
+          baseInput={{
+            project,
+            finance,
+            settings,
+            yearOneHourly: hourlyResults,
+            memberYearOne: memberResults,
+            units: units.map(u => ({
+              unit_id: u.id,
+              member_id: u.member_id,
+              tech: u.tech,
+              kwp: u.kwp || 0,
+              kw_nominal: u.kw_nominal || u.kwp || 0,
+              commissioning_date: u.commissioning_date || '',
+              is_post_2021_12_16: u.is_post_2021_12_16 || false,
+              eligible_tip: u.eligible_tip || false,
+              po_kw: u.po_kw || 0,
+              hourly_export: [],
+            })),
+            investors,
+            members,
+          }}
         />
       )}
 

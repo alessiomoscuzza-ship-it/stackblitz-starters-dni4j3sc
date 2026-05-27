@@ -884,6 +884,7 @@ const App: React.FC = () => {
       case 6:
         return (
           <Page6Results
+            inputs={inputData}
             result={result}
             isLoading={isLoading}
             onCalculate={handleCalculate}

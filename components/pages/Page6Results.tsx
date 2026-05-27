@@ -1,8 +1,10 @@
 import React from 'react';
-import type { CalculationResult } from '../../types';
+import type { CalculationResult, ScenarioInput } from '../../types';
 import ResultsDisplay from '../ResultsDisplay';
+import { StandardSensitivityPanel } from '../StandardSensitivityPanel';
 
 interface Page6ResultsProps {
+  inputs?: ScenarioInput;
   result: CalculationResult | null;
   isLoading: boolean;
   onCalculate: () => void;
@@ -10,6 +12,7 @@ interface Page6ResultsProps {
 }
 
 const Page6Results: React.FC<Page6ResultsProps> = ({
+  inputs,
   result,
   isLoading,
   onCalculate,
@@ -56,6 +59,8 @@ const Page6Results: React.FC<Page6ResultsProps> = ({
       {result && (
         <>
           <ResultsDisplay result={result} />
+
+          {inputs && <StandardSensitivityPanel inputs={inputs} />}
 
           <div className="bg-white border border-gray-300 rounded-lg p-6 text-center">
             <h3 className="text-lg font-semibold text-gray-800 mb-4">Genera Report PDF</h3>
