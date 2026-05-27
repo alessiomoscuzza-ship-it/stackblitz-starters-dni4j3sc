@@ -7,6 +7,9 @@ import {
   getHourlyResults,
   getMemberResults,
   getCounters,
+  getFinance,
+  getIncentiveSettings,
+  getUnitInvestors,
 } from '../services/cerService';
 import {
   CERProject,
@@ -16,8 +19,12 @@ import {
   CERResultsMemberYear,
   CERCounters,
   CERKPIs,
+  CERFinance,
+  CERIncentiveSettings,
+  CERUnitInvestor,
 } from '../types';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { CERFinancialKPICards } from '../components/CERFinancialKPICards';
 
 interface CERDashboardProps {
   projectId: string;
@@ -33,6 +40,9 @@ export function CERDashboard({ projectId, onNavigateToHome, onNavigateToEdit }: 
   const [memberResults, setMemberResults] = useState<CERResultsMemberYear[]>([]);
   const [counters, setCounters] = useState<CERCounters | null>(null);
   const [kpis, setKPIs] = useState<CERKPIs | null>(null);
+  const [finance, setFinance] = useState<CERFinance | null>(null);
+  const [settings, setSettings] = useState<CERIncentiveSettings | null>(null);
+  const [investors, setInvestors] = useState<CERUnitInvestor[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -44,13 +54,15 @@ export function CERDashboard({ projectId, onNavigateToHome, onNavigateToEdit }: 
   const loadProjectData = async (projectId: string) => {
     try {
       setLoading(true);
-      const [proj, mems, unt, hourly, memRes, cnt] = await Promise.all([
+      const [proj, mems, unt, hourly, memRes, cnt, fin, set] = await Promise.all([
         getCERProject(projectId),
         getCERMembers(projectId),
         getCERUnits(projectId),
         getHourlyResults(projectId),
         getMemberResults(projectId),
         getCounters(projectId),
+        getFinance(projectId).catch(() => null),
+        getIncentiveSettings(projectId).catch(() => null),
       ]);
 
       setProject(proj);
@@ -59,6 +71,15 @@ export function CERDashboard({ projectId, onNavigateToHome, onNavigateToEdit }: 
       setHourlyResults(hourly);
       setMemberResults(memRes);
       setCounters(cnt);
+      setFinance(fin);
+      setSettings(set);
+
+      try {
+        const allInvestors = (await Promise.all(unt.map(u => getUnitInvestors(u.id)))).flat();
+        setInvestors(allInvestors);
+      } catch {
+        setInvestors([]);
+      }
 
       if (hourly.length > 0 && memRes.length > 0) {
         calculateKPIs(hourly, memRes);
@@ -250,6 +271,19 @@ export function CERDashboard({ projectId, onNavigateToHome, onNavigateToEdit }: 
             <div className="kpi-value">{(kpis.co2_avoided_kg / 1000).toFixed(1)} t</div>
           </div>
         </div>
+      )}
+
+      {project && (
+        <CERFinancialKPICards
+          project={project}
+          finance={finance}
+          settings={settings}
+          hourlyResults={hourlyResults}
+          memberResults={memberResults}
+          members={members}
+          units={units}
+          investors={investors}
+        />
       )}
 
       {counters && (
